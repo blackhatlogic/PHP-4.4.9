@@ -1,7 +1,9 @@
 <?php
 error_reporting(E_ALL);
 session_start();
+
 $SCRIPT_DIR = rtrim(realpath(dirname(__FILE__)), '/');
+
 $ROOT = rtrim(realpath($_SERVER['DOCUMENT_ROOT']), '/');
 
 function safe_path($path)
@@ -14,6 +16,7 @@ function safe_path($path)
     
     return $real;
 }
+
 if (!function_exists('file_put_contents')) {
     function file_put_contents($filename, $data) {
         $fp = @fopen($filename, 'w');
@@ -23,6 +26,7 @@ if (!function_exists('file_put_contents')) {
         return $bytes;
     }
 }
+
 if (!function_exists('scandir')) {
     function scandir($dir) {
         $dh = @opendir($dir);
@@ -36,7 +40,9 @@ if (!function_exists('scandir')) {
         return $files;
     }
 }
+
 $requested_dir = isset($_GET['dir']) ? $_GET['dir'] : $SCRIPT_DIR;
+
 $current = safe_path($requested_dir);
 $path_error = false;
 $error_message = '';
@@ -54,6 +60,7 @@ if (!$current) {
 }
 
 $msg = '';
+
 if (isset($_POST['upload'])) {
     if (!empty($_FILES['file']['name'])) {
         $dest = $current . '/' . basename($_FILES['file']['name']);
@@ -64,6 +71,7 @@ if (isset($_POST['upload'])) {
         }
     }
 }
+
 if (isset($_POST['new_file'])) {
     $name = trim($_POST['filename']);
 
@@ -76,6 +84,7 @@ if (isset($_POST['new_file'])) {
         }
     }
 }
+
 if (isset($_POST['new_folder'])) {
     $name = trim($_POST['foldername']);
 
@@ -107,9 +116,51 @@ if (isset($_GET['delete'])) {
             if (@rmdir($target)) {
                 $msg = "Folder deleted";
             } else {
-                $msg = "Failed to delete folder";
+                $msg = "Failed to delete folder (folder must be empty)";
             }
         }
+    }
+}
+
+if (isset($_POST['delete_multiple'])) {
+    if (isset($_POST['selected_items']) && is_array($_POST['selected_items'])) {
+        $deleted_count = 0;
+        $failed_count = 0;
+        $failed_items = array();
+        
+        foreach ($_POST['selected_items'] as $item) {
+            $target = safe_path($item);
+            
+            if ($target) {
+                if (is_file($target)) {
+                    if (unlink($target)) {
+                        $deleted_count++;
+                    } else {
+                        $failed_count++;
+                        $failed_items[] = basename($target);
+                    }
+                } elseif (is_dir($target)) {
+                    if (@rmdir($target)) {
+                        $deleted_count++;
+                    } else {
+                        $failed_count++;
+                        $failed_items[] = basename($target) . ' (folder not empty)';
+                    }
+                }
+            }
+        }
+        
+        if ($deleted_count > 0 && $failed_count == 0) {
+            $msg = "Successfully deleted " . $deleted_count . " item(s)";
+        } elseif ($deleted_count > 0 && $failed_count > 0) {
+            $msg = "Deleted " . $deleted_count . " item(s). Failed to delete: " . implode(', ', $failed_items);
+        } elseif ($failed_count > 0) {
+            $msg = "Failed to delete: " . implode(', ', $failed_items);
+        } else {
+            $msg = "No items selected for deletion";
+        }
+    } else {
+        $msg = "No items selected for deletion";
     }
 }
 
@@ -128,6 +179,7 @@ if (isset($_POST['rename'])) {
         }
     }
 }
+
 if (isset($_POST['save_file'])) {
 
     $file = safe_path($_POST['file']);
@@ -140,10 +192,12 @@ if (isset($_POST['save_file'])) {
             $_SESSION['save_msg'] = "Failed to save file";
         }
     }
+    
     $redirect_dir = dirname($file);
-    header("Location: ?dir=" . urlencode($redirect_dir));
+    header("Location: ?dir=" . $redirect_dir);
     exit;
 }
+
 if (isset($_GET['download'])) {
 
     $file = safe_path($_GET['download']);
@@ -161,6 +215,7 @@ if (isset($_GET['download'])) {
         exit;
     }
 }
+
 if (isset($_SESSION['save_msg'])) {
     $msg = $_SESSION['save_msg'];
     unset($_SESSION['save_msg']);
@@ -236,7 +291,7 @@ if (isset($_GET['edit'])) {
                 <textarea name="content"><?php echo $content; ?></textarea>
                 <br><br>
                 <button name="save_file" class="save-btn">Save</button>
-                <a href="?dir=<?php echo urlencode(dirname($file)); ?>" style="text-decoration: none;">
+                <a href="?dir=<?php echo dirname($file); ?>" style="text-decoration: none;">
                     <button type="button" class="cancel">Cancel</button>
                 </a>
             </form>
@@ -246,6 +301,7 @@ if (isset($_GET['edit'])) {
         exit;
     }
 }
+
 $sortedItems = array();
 $directories = array();
 $files = array();
@@ -276,9 +332,11 @@ if (!$path_error && $current) {
         $sortedItems = array_merge($directories, $files);
     }
 }
+
 $path = $current;
 $path = str_replace("\\", "/", $path);
 $paths = explode("/", $path);
+
 $filtered_paths = array();
 foreach ($paths as $p) {
     if ($p !== '') {
@@ -295,6 +353,7 @@ $paths = $filtered_paths;
 <title>City69 File Manager</title>
 
 <style>
+
 body{
     font-family: Arial, sans-serif;
     margin: 20px;
@@ -460,9 +519,53 @@ button:hover {
     padding: 40px;
     color: #718096;
 }
+
+.checkbox-column {
+    width: 30px;
+    text-align: center;
+}
+
+input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: #63b3ed;
+}
+
+.delete-multiple-btn {
+    background-color: #9b2c2c !important;
+    border-color: #9b2c2c !important;
+}
+
+.delete-multiple-btn:hover {
+    background-color: #fc8181 !important;
+    color: #0a0e12 !important;
+}
+
+.select-all-label {
+    cursor: pointer;
+}
+
+.toolbar {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    margin-bottom: 15px;
+    padding: 10px;
+    background-color: #1a202c;
+    border-radius: 6px;
+    border: 1px solid #2d3748;
+}
+
+.toolbar span {
+    color: #718096;
+    font-size: 14px;
+}
+
 ::placeholder {
     color: #718096;
 }
+
 ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -479,6 +582,49 @@ button:hover {
 }
 </style>
 
+<script>
+function toggleAllCheckboxes(source) {
+    var checkboxes = document.getElementsByName('selected_items[]');
+    for (var i = 0; i < checkboxes.length; i++) {
+        checkboxes[i].checked = source.checked;
+    }
+    updateSelectedCount();
+}
+
+function updateSelectedCount() {
+    var checkboxes = document.getElementsByName('selected_items[]');
+    var checkedCount = 0;
+    for (var i = 0; i < checkboxes.length; i++) {
+        if (checkboxes[i].checked) {
+            checkedCount++;
+        }
+    }
+    var countSpan = document.getElementById('selectedCount');
+    if (countSpan) {
+        countSpan.innerHTML = checkedCount;
+    }
+    var deleteBtn = document.getElementById('deleteMultipleBtn');
+    if (deleteBtn) {
+        deleteBtn.disabled = (checkedCount === 0);
+    }
+}
+
+function confirmDeleteMultiple() {
+    var checkboxes = document.getElementsByName('selected_items[]');
+    var checkedCount = 0;
+    for (var i = 0; i < checkboxes.length; i++) {
+        if (checkboxes[i].checked) {
+            checkedCount++;
+        }
+    }
+    if (checkedCount === 0) {
+        alert('Please select at least one item to delete.');
+        return false;
+    }
+    return confirm('Are you sure you want to delete ' + checkedCount + ' selected item(s)?\n\nNote: Folders must be empty to be deleted.');
+}
+</script>
+
 </head>
 <body>
 
@@ -493,6 +639,7 @@ button:hover {
     <?php echo $error_message; ?>
 </div>
 <?php endif; ?>
+
 <div class="action-bar">
     <form method="post" enctype="multipart/form-data" class="action-group">
         <input type="file" name="file">
@@ -511,8 +658,9 @@ button:hover {
 </div>
 
 <div>
-    <a href="?dir=<?php echo urlencode($SCRIPT_DIR); ?>" class="home-link">Home</a>
+    <a href="?dir=<?php echo $SCRIPT_DIR; ?>" class="home-link">Home</a>
 </div>
+
 <div class="breadcrumb">
     <strong>Current Directory:</strong><br>
     <a href="?dir=/">/</a>
@@ -521,20 +669,38 @@ button:hover {
     foreach($paths as $index => $pat){
         if(empty($pat)) continue;
         $fullPath .= '/' . $pat;
-        echo '<a href="?dir=' . urlencode($fullPath) . '">' . htmlspecialchars($pat) . '</a>/';
+        echo '<a href="?dir=' . $fullPath . '">' . htmlspecialchars($pat) . '</a>/';
     }
     ?>
 </div>
+
 <br>
+
+<?php if(!$path_error && !empty($sortedItems)): ?>
+<div class="toolbar">
+    <form method="post" onsubmit="return confirmDeleteMultiple();" style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+        <span>Selected: <span id="selectedCount">0</span> item(s)</span>
+        <button type="submit" name="delete_multiple" id="deleteMultipleBtn" class="delete-multiple-btn" disabled>
+            Delete Selected
+        </button>
+    </form>
+</div>
+<?php endif; ?>
+
 <h3>Directory Contents</h3>
+
 <?php if($path_error): ?>
 <?php elseif(empty($sortedItems)): ?>
     <div class="empty-message">Directory is empty</div>
 <?php else: ?>
 
+<form method="post" onsubmit="return confirmDeleteMultiple();" id="deleteForm">
 <table>
     <thead>
         <tr>
+            <th class="checkbox-column">
+                <input type="checkbox" onclick="toggleAllCheckboxes(this)" title="Select All / Deselect All">
+            </th>
             <th>Name</th>
             <th>Type</th>
             <th>Size</th>
@@ -550,10 +716,14 @@ foreach ($sortedItems as $item) {
     $isDir = is_dir($itemPath);
 
     echo '<tr>';
+    
+    echo '<td class="checkbox-column">';
+    echo '<input type="checkbox" name="selected_items[]" value="' . htmlspecialchars($itemPath) . '" onclick="updateSelectedCount()">';
+    echo '</td>';
 
     if ($isDir) {
         echo '<td class="folder-link">
-                <a href="?dir=' . urlencode($itemPath) . '">' . htmlspecialchars($item) . '</a>
+                <a href="?dir=' . $itemPath . '">' . htmlspecialchars($item) . '</a>
                 </td>';
         echo '<td>Directory</td>';
         echo '<td>-</td>';
@@ -566,8 +736,8 @@ foreach ($sortedItems as $item) {
     echo '<td>';
 
     if (!$isDir) {
-        echo '<a href="?edit=' . urlencode($itemPath) . '">Edit</a> ';
-        echo '<a href="?download=' . urlencode($itemPath) . '">Download</a> ';
+        echo '<a href="?edit=' . $itemPath . '">Edit</a> ';
+        echo '<a href="?download=' . $itemPath . '">Download</a> ';
     }
 
     ?>
@@ -578,7 +748,7 @@ foreach ($sortedItems as $item) {
     </form>
     <?php
 
-    echo '<a href="?dir=' . urlencode($current) . '&delete=' . urlencode($itemPath) . '" 
+    echo '<a href="?dir=' . $current . '&delete=' . $itemPath . '" 
           onclick="return confirm(\'Delete ' . htmlspecialchars($item) . '?\')" class="delete-link">Delete</a>';
 
     echo '</td>';
@@ -588,6 +758,14 @@ foreach ($sortedItems as $item) {
 
     </tbody>
 </table>
+
+<div style="margin-top: 15px; text-align: right;">
+    <button type="submit" name="delete_multiple" class="delete-multiple-btn" onclick="return confirmDeleteMultiple();">
+        Delete Selected Items
+    </button>
+</div>
+
+</form>
 
 <?php endif; ?>
 
